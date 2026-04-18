@@ -18,19 +18,6 @@
 			</td>
 		</tr>
 		<tr>
-			<th><?php esc_html_e('Map Type', 'wpcargo' ); ?></th>
-			<td>
-				<select id="maptype" name="shmap_type" required="required">
-					<option value=""><?php esc_html_e( '--Select Map Type--', 'wpcargo' ); ?></option>
-					<option value="terrain" <?php selected( $shmap_type, 'terrain' ); ?>><?php esc_html_e( 'Terrain', 'wpcargo' ); ?></option>
-					<option value="satellite" <?php selected( $shmap_type, 'satellite' ); ?>><?php esc_html_e( 'Satellite', 'wpcargo' ); ?></option>
-					<option value="roadmap" <?php selected( $shmap_type, 'roadmap' ); ?>><?php esc_html_e( 'Roadmap', 'wpcargo' ); ?></option>
-					<option value="hybrid" <?php selected( $shmap_type, 'hybrid' ); ?>><?php esc_html_e( 'Hybrid', 'wpcargo' ); ?></option>
-				</select>
-				<p class="description"><?php esc_html_e('note: Default is Terrain.', 'wpcargo'); ?></p>
-			</td>
-		</tr>
-		<tr>
 			<th><?php esc_html_e('Zoom Level', 'wpcargo' ); ?></th>
 			<td>
 				<select id="maptype" name="shmap_zoom" required="required">
@@ -45,33 +32,17 @@
 			</td>
 		</tr>
 		<tr>
-			<th><?php esc_html_e('Google Map API Key', 'wpcargo' ); ?></th>
-			<td>
-				<input style="width: 380px;" type="text" name="shmap_api" value="<?php echo $shmap_api; ?>">
-				<p class="description"><?php esc_html_e('Please click here to get Google Map API Key', 'wpcargo' ); ?> <a class="button button-primary button-small" href="https://developers.google.com/maps/documentation/embed/get-api-key" target="_blank"><?php esc_html_e('Get API Key','wpcargo' ); ?></a></p>
-				<p class="description" style="color: #900; font-size: 16px; font-weight: 500;"><?php esc_html_e("Note: Google Map API Key needs to enable the following API's to make it work.", 'wpcargo' ); ?></p>
-				<ol style="font-weight: 500; color: #900;font-style: italic;">
-					<li><?php esc_html_e( 'Places API', 'wpcargo' ); ?></li>
-					<li><?php esc_html_e( 'Maps JavaScript API', 'wpcargo' ); ?></li>
-					<li><?php esc_html_e( 'Geolocation API', 'wpcargo' ); ?></li>
-					<li><?php esc_html_e( 'Geocoding API', 'wpcargo' ); ?></li>
-				</ol>
-			</td>
-		</tr>
-		<tr>
-		<?php if( get_option('shmap_api') ): ?>
 		<th scope="row"><?php _e( 'Point of Orgin', 'wpcargo-pod' ); ?></th>
 			<td>
 				<input type="hidden" name="shmap_longitude" id="shmap_longitude" value="<?php echo esc_html($shmap_longitude); ?>">
 				<input type="hidden" name="shmap_latitude" id="shmap_latitude" value="<?php echo esc_html($shmap_latitude); ?>">
 				<input style="min-width: 400px;" type="text" name="shmap_origin_marker" id="shmap_origin_marker" value="<?php echo esc_html($shmap_origin_marker); ?>" required>
 				<div id="wpcpod-route-origin">
-					<p class="description"><?php esc_html_e( 'Note: Dag the map marker to generate Point of Orgin', 'wpcargo' ) ; ?></p>
+					<p class="description"><?php esc_html_e( 'Note: Drag the map marker to generate Point of Orgin', 'wpcargo' ) ; ?></p>
 					<div id="wpcpod-ro-map" style="width: 600px;height: 300px;margin: 24px 0 0 0; border: 1px solid #7e8993;"></div>
 				</div>
 			</td>
 		</tr>
-		<?php endif; ?>
 		<tr>
 			<th><?php esc_html_e('Longitude', 'wpcargo' ); ?></th>
 			<td>
@@ -95,18 +66,18 @@
 			</td>
 		</tr>
 		<tr>
-			<th><?php esc_html_e('Google Map Label Color', 'wpcargo' ); ?></th>
+			<th><?php esc_html_e('Map Label Color', 'wpcargo' ); ?></th>
 			<td>
 				<p><input type="text" class="color-field" name="shmap_label_color" value="<?php echo esc_html($shmap_label_color); ?>" placeholder="#000"/></p>
 			</td>
 		</tr>
 		<tr>
-			<th><?php esc_html_e('Google Map Label Size', 'wpcargo' ); ?></th>
+			<th><?php esc_html_e('Map Label Size', 'wpcargo' ); ?></th>
 			<td>
 				<p><input type="text" name="shmap_label_size" value="<?php echo esc_html($shmap_label_size); ?>" placeholder=""/>px</p>
 			</td>
 		</tr>
-		<th scope="row"><?php esc_html_e( 'Google Map Marker', 'wpcargo' ) ; ?></th>
+		<th scope="row"><?php esc_html_e( 'Map Marker', 'wpcargo' ) ; ?></th>
 			<td>
 				<input type="text" name='shmap_marker' id="image-chooser" value="<?php echo esc_html($shmap_marker); ?>"><a id="choose-image" class="button" ><?php esc_html_e( 'Upload Logo', 'wpcargo' ) ; ?></a>
 				<script>
@@ -145,56 +116,50 @@
 	</table>
 	<input class="button button-primary button-large" type="submit" name="submit" value="<?php esc_html_e('Save Map Settings', 'wpcargo' ); ?>">
 </form>
-<?php if( get_option('shmap_api') ): ?>
-	<script
-		src="https://maps.googleapis.com/maps/api/js?key=<?php echo get_option('shmap_api'); ?>&callback=initialize&libraries=&v=weekly"
-		defer
-	></script>
-	<script>
-		// In the following example, markers appear when the user clicks on the map.
-		// Each marker is labeled with a single alphabetical character.
-		var geocoder;
-		function initialize() {
-			geocoder = new google.maps.Geocoder();
-			var geoCooridinates = { lat: <?php echo $shmap_latitude; ?>, lng: <?php echo $shmap_longitude; ?> };
-			var map = new google.maps.Map(document.getElementById('wpcpod-ro-map'), { 
-				zoom: 13, 
-				center: geoCooridinates,
-			} );
-			// Add a marker at the center of the map.
-			addMarker( geoCooridinates, map );
-		}
 
-		// Adds a marker to the map.
-		function addMarker( location, map ) {
-			// Add the marker at the clicked location, and add the next-available label
-			// from the array of alphabetical characters.
-			var marker = new google.maps.Marker({
-				position: location,
-				map: map,
-				draggable:true,
-				animation: google.maps.Animation.DROP,
-			});
-			marker.addListener('dragend', function( event ){
-				var latitude = event.latLng.lat();
-				var longitude =  event.latLng.lng();
-				document.getElementById( 'shmap_longitude' ).value = latitude;
-				document.getElementById( 'shmap_latitude' ).value = longitude;
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    document.addEventListener("DOMContentLoaded", function() {
+        var geoCoordinates = [<?php echo $shmap_latitude ? $shmap_latitude : 0; ?>, <?php echo $shmap_longitude ? $shmap_longitude : 0; ?>];
 
-				geocodePosition(marker.getPosition());
-					
-			});
-		}
-		function geocodePosition(pos) {
-			geocoder.geocode({
-				latLng: pos
-			}, function(responses) {
-				if (responses && responses.length > 0) {
-					document.getElementById( 'shmap_origin_marker' ).value = responses[0].formatted_address;
-				} else {
-					alert('Cannot determine address at this location.');
-				}
-			});
-		}
-	</script>
-<?php endif; ?>
+        var map = L.map('wpcpod-ro-map').setView(geoCoordinates, 13);
+
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+        }).addTo(map);
+
+        var marker = L.marker(geoCoordinates, {
+            draggable: true
+        }).addTo(map);
+
+        marker.on('dragend', function(event) {
+            var position = marker.getLatLng();
+            var lat = position.lat;
+            var lng = position.lng;
+
+            document.getElementById('shmap_latitude').value = lat;
+            document.getElementById('shmap_longitude').value = lng;
+
+            geocodePosition(lat, lng);
+        });
+
+        function geocodePosition(lat, lng) {
+            var url = 'https://nominatim.openstreetmap.org/reverse?format=json&lat=' + lat + '&lon=' + lng;
+
+            fetch(url)
+                .then(response => response.json())
+                .then(data => {
+                    if (data && data.display_name) {
+                        document.getElementById('shmap_origin_marker').value = data.display_name;
+                    } else {
+                        alert('Cannot determine address at this location.');
+                    }
+                })
+                .catch(error => {
+                    console.error('Error fetching geocode data:', error);
+                    alert('Cannot determine address at this location.');
+                });
+        }
+    });
+</script>
