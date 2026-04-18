@@ -537,8 +537,12 @@ if (!function_exists('wpcargo_country_list')) {
 }
 function wpcargo_map_script($callback)
 {
-    $shmap_api = get_option('shmap_api');
-    return '<script async defer src="https://maps.googleapis.com/maps/api/js?libraries=geometry,places,visualization&key=' . $shmap_api . '&callback=' . $callback . '"></script>';
+    $html = '<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />';
+    $html .= '<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>';
+    if ( $callback ) {
+        $html .= '<script>document.addEventListener("DOMContentLoaded", function() { if (typeof ' . $callback . ' === "function") { ' . $callback . '(); } });</script>';
+    }
+    return $html;
 }
 function wpcargo_brand_name()
 {

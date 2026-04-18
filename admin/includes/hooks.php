@@ -344,8 +344,7 @@ add_action( 'deactivated_plugin', 'wpcargo_detect_plugin_deactivation', 10, 2 );
 // Shipment History Map
 function wpcargo_shipment_history_map_callback( $shipment_id ){
 	global $post, $wpcargo;
-    $shmap_api          = get_option('shmap_api');
-    if(!empty($shmap_api)){
+
     $shmap_longitude    = !empty(get_option('shmap_longitude') ) ? get_option('shmap_longitude') : -87.65;
     $shmap_latitude     = !empty(get_option('shmap_latitude') )  ? get_option('shmap_latitude') : 41.85;
     $shmap_country_restrict      = get_option('shmap_country_restrict');
@@ -369,110 +368,202 @@ function wpcargo_shipment_history_map_callback( $shipment_id ){
     $shipment_info      = array_reverse( $shipment_info );
 
     ?>
+    <style>
+        .leaflet-autocomplete-container { position: relative; }
+        .leaflet-autocomplete-list { position: absolute; z-index: 1000; background: white; border: 1px solid #ccc; width: 100%; max-height: 200px; overflow-y: auto; list-style: none; padding: 0; margin: 0; }
+        .leaflet-autocomplete-list li { padding: 8px; cursor: pointer; }
+        .leaflet-autocomplete-list li:hover { background: #eee; }
+        .wpcargo-map-marker-label { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-weight: bold; pointer-events: none; }
+        .wpcargo-map-marker-icon { position: relative; text-align: center; }
+        .wpcargo-map-marker-icon img { width: 100%; height: 100%; }
+    </style>
     <script>
         /*
-        ** Google map Script Auto Complete address
+        ** Leaflet map Script Auto Complete address
         */
-        var placeSearch, autocomplete, map, geocoder;
-        var componentForm = {
-            street_number: 'short_name',
-            route: 'long_name',
-            locality: 'long_name',
-            administrative_area_level_1: 'short_name',
-            country: 'long_name',
-            postal_code: 'short_name'
-        };
+        var map;
         var labels = '<?php echo $maplabels; ?>';
-        var labelIndex = 0;
+
         function wpcSHinitMap() {
-            geocoder = new google.maps.Geocoder();
             getPlace_dynamic();
-            var map = new google.maps.Map( document.getElementById('wpcargo-shmap'), {
-                zoom: <?php echo esc_html( $shmap_zoom ); ?>,
-                center: {lat: <?php echo esc_html($shmap_latitude); ?>, lng: <?php echo esc_html($shmap_longitude); ?>},
-                mapTypeId: '<?php echo esc_html($shmap_type); ?>',
-            });
+
+            map = L.map('wpcargo-shmap').setView([<?php echo esc_html($shmap_latitude); ?>, <?php echo esc_html($shmap_longitude); ?>], <?php echo esc_html( $shmap_zoom ); ?>);
+
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            }).addTo(map);
+
             /*  Map script
             **  Initialize Shipment Locations
             */
             var shipmentAddress = <?php echo json_encode( $addressLocations ); ?>;
             var shipmentData    = <?php echo json_encode( $shipment_info ); ?>;
 
-            var flightPlanCoordinates = [];
             var lastAddress           = false;
             var shipmentlength        = shipmentData.length - 1;
-            for (var i = 0; i < shipmentAddress.length; i++ ) {
+
+            // Geocode sequentially to avoid rate limiting issues with free APIs
+            function processGeocode(i) {
+                if (i >= shipmentAddress.length) {
+                    <?php do_action( 'wpc_after_init_map' ); ?>
+                    return;
+                }
+
                 if( i == shipmentlength ){
                     lastAddress = true;
                 }
-                codeAddress( geocoder, map, shipmentAddress[i], flightPlanCoordinates, i, shipmentData, lastAddress );
+
+                codeAddress( map, shipmentAddress[i], i, shipmentData, lastAddress, function() {
+                    setTimeout(function() {
+                        processGeocode(i + 1);
+                    }, 1000); // 1 second delay between requests
+                });
             }
-            <?php do_action( 'wpc_after_init_map' ); ?>
+
+            processGeocode(0);
         }
+
         function getPlace_dynamic() {
-            var defaultBounds = new google.maps.LatLngBounds(
-                new google.maps.LatLng(-33.8902, 151.1759),
-                new google.maps.LatLng(-33.8474, 151.2631)
-            );
-            var input = document.getElementsByClassName('status_location');
-            var options = {
-                bounds: defaultBounds,
-                types: ['geocode'],
-                <?php if( !empty( $shmap_country_restrict ) ): ?>
-                    componentRestrictions: {country: "<?php echo esc_html( $shmap_country_restrict ); ?>"}
-                <?php endif; ?>
-            };
-            for (i = 0; i < input.length; i++) {
-                autocomplete = new google.maps.places.Autocomplete(input[i], options);
+            var inputs = document.getElementsByClassName('status_location');
+            var countryRestrict = "<?php echo esc_html( $shmap_country_restrict ); ?>";
+
+            for (var i = 0; i < inputs.length; i++) {
+                setupAutocomplete(inputs[i], countryRestrict);
             }
             <?php do_action( 'wpc_after_get_dynamic_place' ); ?>
         }
-        function codeAddress( geocoder, map, address, flightPlanCoordinates, index, shipmentData, lastAddress ) {
+
+        function setupAutocomplete(input, countryRestrict) {
+            var listContainer = document.createElement('ul');
+            listContainer.className = 'leaflet-autocomplete-list';
+            listContainer.style.display = 'none';
+
+            var wrapper = document.createElement('div');
+            wrapper.className = 'leaflet-autocomplete-container';
+            input.parentNode.insertBefore(wrapper, input);
+            wrapper.appendChild(input);
+            wrapper.appendChild(listContainer);
+
+            var timeoutId;
+
+            input.addEventListener('input', function() {
+                clearTimeout(timeoutId);
+                var query = this.value;
+
+                if (query.length < 3) {
+                    listContainer.style.display = 'none';
+                    return;
+                }
+
+                timeoutId = setTimeout(function() {
+                    var url = 'https://photon.komoot.io/api/?q=' + encodeURIComponent(query) + '&limit=5';
+                    fetch(url)
+                        .then(response => response.json())
+                        .then(data => {
+                            listContainer.innerHTML = '';
+                            if (data.features && data.features.length > 0) {
+                                data.features.forEach(function(feature) {
+                                    var props = feature.properties;
+                                    var displayName = [props.name, props.city, props.state, props.country].filter(Boolean).join(', ');
+
+                                    if (countryRestrict && props.countrycode && props.countrycode.toLowerCase() !== countryRestrict.toLowerCase()) {
+                                        return;
+                                    }
+
+                                    var li = document.createElement('li');
+                                    li.textContent = displayName;
+                                    li.addEventListener('click', function() {
+                                        input.value = displayName;
+                                        listContainer.style.display = 'none';
+                                    });
+                                    listContainer.appendChild(li);
+                                });
+
+                                if (listContainer.childNodes.length > 0) {
+                                    listContainer.style.display = 'block';
+                                } else {
+                                    listContainer.style.display = 'none';
+                                }
+                            } else {
+                                listContainer.style.display = 'none';
+                            }
+                        })
+                        .catch(err => {
+                            console.error('Autocomplete error:', err);
+                            listContainer.style.display = 'none';
+                        });
+                }, 500);
+            });
+
+            document.addEventListener('click', function(e) {
+                if (e.target !== input && e.target !== listContainer) {
+                    listContainer.style.display = 'none';
+                }
+            });
+        }
+
+        function codeAddress( map, address, index, shipmentData, lastAddress, callback ) {
             var wpclabelColor   = '<?php echo ( get_option('shmap_label_color') ) ? esc_html( get_option('shmap_label_color') ) : '#fff' ;  ?>';
             var wpclabelSize    = '<?php echo ( get_option('shmap_label_size') ) ? esc_html( get_option('shmap_label_size') ).'px' : '18px' ;  ?>';
             var wpcMapMarker    = '<?php echo ( get_option('shmap_marker') ) ? esc_url( get_option('shmap_marker') ) : WPCARGO_PLUGIN_URL.'/admin/assets/images/wpcmarker.png' ;  ?>';
             var wpcCurrMarker   = '<?php echo apply_filters( 'shmap_current_marker_url', WPCARGO_PLUGIN_URL.'/admin/assets/images/current-map.png' );  ?>';
-            geocoder.geocode({'address': address}, function(results, status) {
-                if (status === 'OK') {
-                    var geolatlng = { lat: results[0].geometry.location.lat(),  lng: results[0].geometry.location.lng() };
-                    var mapLabel  = {text: labels[index % labels.length], color: wpclabelColor, fontSize: wpclabelSize };
-                    flightPlanCoordinates[index] = geolatlng;
-                    if( lastAddress === true ){
-                        map.setCenter( geolatlng );
-                        wpcMapMarker  = wpcCurrMarker;
-                        mapLabel      = '';
-                    }
-                    var marker = new google.maps.Marker({
-                        map: map,
-                        label: mapLabel,
-                        position: results[0].geometry.location,
-                        icon: wpcMapMarker
-                    });
 
-                    /*
-                    ** Marker Information window
-                    */
-                    // shipmentData
-                    var sAddressDate = shipmentData[index].date;
-                    var sAddresstime = shipmentData[index].time;
-                    var sAddresslocation = shipmentData[index].location;
-                    var sAddressstatus = shipmentData[index].status;
-                    var shipemtnInfo = '<strong><?php esc_html_e('Date', 'wpcargo'); ?>:</strong> '+sAddressDate+' '+sAddresstime+'</br>'+
-                                        '<strong><?php esc_html_e('Location', 'wpcargo'); ?>:</strong> '+sAddresslocation+'</br>'+
-                                        '<strong><?php esc_html_e('Status', 'wpcargo'); ?>:</strong> '+sAddressstatus;
-                    var infowindow = new google.maps.InfoWindow({
-                        content: shipemtnInfo
-                    });
-                    marker.addListener('click', function() {
-                        infowindow.open(map, marker);
-                    });
-                }
-            });
+            var url = 'https://nominatim.openstreetmap.org/search?format=json&q=' + encodeURIComponent(address) + '&limit=1';
+
+            fetch(url)
+                .then(response => response.json())
+                .then(data => {
+                    if (data && data.length > 0) {
+                        var lat = parseFloat(data[0].lat);
+                        var lon = parseFloat(data[0].lon);
+
+                        var mapLabelText = labels[index % labels.length];
+
+                        if( lastAddress === true ){
+                            map.setView([lat, lon]);
+                            wpcMapMarker = wpcCurrMarker;
+                            mapLabelText = '';
+                        }
+
+                        var htmlIcon = '<div class="wpcargo-map-marker-icon">' +
+                                       '<img src="' + wpcMapMarker + '" style="width: 55px; height: 55px;" />' +
+                                       (mapLabelText ? '<span class="wpcargo-map-marker-label" style="color: ' + wpclabelColor + '; font-size: ' + wpclabelSize + ';">' + mapLabelText + '</span>' : '') +
+                                       '</div>';
+
+                        var customIcon = L.divIcon({
+                            className: 'wpcargo-custom-marker',
+                            html: htmlIcon,
+                            iconSize: [55, 55],
+                            iconAnchor: [27, 55],
+                            popupAnchor: [0, -55]
+                        });
+
+                        var marker = L.marker([lat, lon], {icon: customIcon}).addTo(map);
+
+                        /*
+                        ** Marker Information window
+                        */
+                        // shipmentData
+                        var sAddressDate = shipmentData[index].date;
+                        var sAddresstime = shipmentData[index].time;
+                        var sAddresslocation = shipmentData[index].location;
+                        var sAddressstatus = shipmentData[index].status;
+                        var shipemtnInfo = '<strong><?php esc_html_e('Date', 'wpcargo'); ?>:</strong> '+sAddressDate+' '+sAddresstime+'</br>'+
+                                            '<strong><?php esc_html_e('Location', 'wpcargo'); ?>:</strong> '+sAddresslocation+'</br>'+
+                                            '<strong><?php esc_html_e('Status', 'wpcargo'); ?>:</strong> '+sAddressstatus;
+
+                        marker.bindPopup(shipemtnInfo);
+                    }
+                    if (callback) callback();
+                })
+                .catch(error => {
+                    console.error('Geocoding error:', error);
+                    if (callback) callback();
+                });
         }
     </script>
     <?php
     echo wpcargo_map_script( 'wpcSHinitMap' );
-    }
 }
 function wpcargo_track_shipment_status_result( $shimpment_details ){
 		$shipment_status = esc_html( get_post_meta( $shimpment_details->ID, 'wpcargo_status', true ) );
